@@ -34,13 +34,17 @@ def _detect_delimiter(sample, warnings):
         return ","
 
 
-def load_table_bytes(raw, filename="input.csv"):
+def sheet_names(raw):
+    return pd.ExcelFile(io.BytesIO(raw)).sheet_names
+
+
+def load_table_bytes(raw, filename="input.csv", sheet=0):
     ext=Path(filename).suffix.lower()
     meta={"file": Path(filename).name, "encoding": None, "delimiter": None, "sheet": None, "warnings": []}
     if ext in {".xlsx", ".xls"}:
         meta["encoding"]="xlsx"
-        meta["sheet"]=0
-        df=pd.read_excel(io.BytesIO(raw), sheet_name=0, dtype=str, keep_default_na=False)
+        meta["sheet"]=sheet
+        df=pd.read_excel(io.BytesIO(raw), sheet_name=sheet, dtype=str, keep_default_na=False)
         return df, meta
 
     enc=_detect_encoding(raw)
@@ -49,17 +53,21 @@ def load_table_bytes(raw, filename="input.csv"):
     delim=_detect_delimiter(sample, meta["warnings"])
     meta["delimiter"]=delim
 
-    df=pd.read_csv(
-        io.BytesIO(raw),
-        encoding=enc,
-        sep=delim,
-        dtype=str,
-        keep_default_na=False,
-        on_bad_lines="warn",
-    )
+    try:
+        df=pd.read_csv(
+            io.BytesIO(raw),
+            encoding=enc,
+            sep=delim,
+            dtype=str,
+            keep_default_na=False,
+            on_bad_lines="warn",
+        )
+    except pd.errors.EmptyDataError:
+        meta["warnings"].append("File is empty; returning an empty table.")
+        return pd.DataFrame(dtype=str), meta
     return df, meta
 
 
-def load_table(path):
+def load_table(path, sheet=0):
     p=Path(path)
-    return load_table_bytes(p.read_bytes(), p.name)
+    return load_table_bytes(p.read_bytes(), p.name, sheet=sheet)
